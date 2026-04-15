@@ -22,15 +22,16 @@ EXPOSE 8000
 
 # Healthcheck: llama al endpoint /health cada 30s
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-    CMD python -c "import urllib.request, sys; \
-        r=urllib.request.urlopen('http://localhost:8000/health',timeout=8); \
+    CMD python -c "import urllib.request, sys, os; \
+        port=os.environ.get('PORT','8000'); \
+        r=urllib.request.urlopen(f'http://localhost:{port}/health',timeout=8); \
         sys.exit(0 if r.status==200 else 1)"
 
-# Un solo worker uvicorn (Railway asigna contenedores, no procesos)
-# --log-level info para logs útiles en producción
-CMD ["uvicorn", "web.main:app", \
-     "--host", "0.0.0.0", \
-     "--port", "8000", \
-     "--workers", "1", \
-     "--log-level", "info", \
-     "--timeout-keep-alive", "75"]
+# Usar forma shell para que $PORT de Railway se expanda correctamente.
+# Railway inyecta $PORT dinámicamente; en local usa 8000 como fallback.
+CMD uvicorn web.main:app \
+    --host 0.0.0.0 \
+    --port ${PORT:-8000} \
+    --workers 1 \
+    --log-level info \
+    --timeout-keep-alive 75
