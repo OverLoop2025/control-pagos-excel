@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Control de Pagos → Excel</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, "Segoe UI Variable", "Segoe UI", Inter, Arial, sans-serif;
+      background: #0B0B10;
+      color: #F5F5F7;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 20px;
+      padding: 40px 36px 36px;
+      width: 100%;
+      max-width: 440px;
+    }
+
+    h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+      margin-bottom: 4px;
+    }
+
+    .subtitle {
+      font-size: 0.83rem;
+      color: #8E8E93;
+      margin-bottom: 28px;
+      line-height: 1.5;
+    }
+
+    /* ── Drop zone ────────────────────────────────── */
+    .drop-zone {
+      border: 2px dashed rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+      padding: 32px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.18s, background 0.18s;
+      margin-bottom: 18px;
+      user-select: none;
+    }
+    .drop-zone:hover {
+      border-color: rgba(10, 132, 255, 0.6);
+      background: rgba(10, 132, 255, 0.05);
+    }
+    .drop-zone.drag-over {
+      border-color: #0A84FF;
+      background: rgba(10, 132, 255, 0.08);
+    }
+    .drop-zone.has-file {
+      border-color: rgba(48, 209, 88, 0.5);
+      background: rgba(48, 209, 88, 0.05);
+    }
+
+    .drop-icon { font-size: 2.2rem; margin-bottom: 10px; line-height: 1; }
+
+    .drop-hint {
+      font-size: 0.85rem;
+      color: #8E8E93;
+      line-height: 1.5;
+    }
+    .drop-zone.has-file .drop-hint { color: #8E8E93; }
+
+    .file-name {
+      margin-top: 8px;
+      font-size: 0.9rem;
+      color: #F5F5F7;
+      word-break: break-all;
+      font-weight: 500;
+    }
+
+    input[type="file"] { display: none; }
+
+    /* ── Button ───────────────────────────────────── */
+    button {
+      width: 100%;
+      padding: 15px;
+      background: #0A84FF;
+      color: #fff;
+      border: none;
+      border-radius: 13px;
+      font-size: 0.97rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+      letter-spacing: 0.1px;
+    }
+    button:hover:not(:disabled) { background: #3A9FFF; }
+    button:active:not(:disabled) { background: #0070E0; }
+    button:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    /* ── Status ───────────────────────────────────── */
+    .status {
+      margin-top: 15px;
+      font-size: 0.84rem;
+      min-height: 1.4em;
+      text-align: center;
+      line-height: 1.5;
+    }
+    .status.info    { color: #8E8E93; }
+    .status.success { color: #30D158; }
+    .status.error   { color: #FF453A; }
+
+    /* ── Spinner ──────────────────────────────────── */
+    .spinner {
+      display: inline-block;
+      width: 13px;
+      height: 13px;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.65s linear infinite;
+      vertical-align: middle;
+      margin-right: 7px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h1>Control de Pagos &rarr; Excel</h1>
+  <p class="subtitle">
+    Sube el PDF de control de pagos y descarga el Excel generado
+    con todas las hojas, verificaciones y auditoría.
+  </p>
+
+  <div class="drop-zone" id="dropZone" role="button" tabindex="0"
+       aria-label="Área de carga de PDF">
+    <div class="drop-icon" id="dropIcon">📄</div>
+    <div class="drop-hint" id="dropHint">
+      Arrastra el PDF aquí<br>o haz clic para seleccionar
+    </div>
+    <div class="file-name" id="fileName"></div>
+  </div>
+  <input type="file" id="fileInput" accept=".pdf" aria-label="Seleccionar archivo PDF">
+
+  <button id="convertBtn" disabled>Convertir a Excel</button>
+  <div class="status info" id="status" aria-live="polite"></div>
+</div>
+
+<script>
+  const dropZone   = document.getElementById('dropZone');
+  const fileInput  = document.getElementById('fileInput');
+  const convertBtn = document.getElementById('convertBtn');
+  const statusEl   = document.getElementById('status');
+  const fileNameEl = document.getElementById('fileName');
+  const dropHint   = document.getElementById('dropHint');
+  const dropIcon   = document.getElementById('dropIcon');
+
+  let selectedFile = null;
+
+  // ── Helpers ─────────────────────────────────────────────────
+  function setStatus(html, type = 'info') {
+    statusEl.className = 'status ' + type;
+    statusEl.innerHTML = html;
+  }
+
+  function setFile(file) {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      setStatus('Solo se aceptan archivos PDF.', 'error');
+      return;
+    }
+    selectedFile = file;
+    fileNameEl.textContent = file.name;
+    dropHint.textContent = 'PDF seleccionado:';
+    dropIcon.textContent = '✅';
+    dropZone.classList.add('has-file');
+    convertBtn.disabled = false;
+    setStatus('');
+  }
+
+  // ── Eventos del drop zone ────────────────────────────────────
+  dropZone.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+  });
+
+  fileInput.addEventListener('change', e => setFile(e.target.files[0]));
+
+  dropZone.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropZone.classList.add('drag-over');
+  });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    setFile(e.dataTransfer.files[0]);
+  });
+
+  // ── Conversión ───────────────────────────────────────────────
+  convertBtn.addEventListener('click', async () => {
+    if (!selectedFile) return;
+
+    convertBtn.disabled = true;
+    setStatus('<span class="spinner"></span>Convirtiendo…', 'info');
+
+    const formData = new FormData();
+    formData.append('pdf', selectedFile);
+
+    try {
+      const resp = await fetch('/convert', { method: 'POST', body: formData });
+
+      if (!resp.ok) {
+        let detail = `Error ${resp.status}`;
+        try {
+          const body = await resp.json();
+          detail = body.detail || detail;
+        } catch { /* ignorar si el body no es JSON */ }
+        throw new Error(detail);
+      }
+
+      // Descargar el Excel automáticamente
+      const blob = await resp.blob();
+      const url  = URL.createObjectURL(blob);
+      const a    = document.createElement('a');
+      a.href = url;
+
+      // Obtener nombre del header Content-Disposition si está disponible
+      const cd    = resp.headers.get('Content-Disposition') || '';
+      const match = cd.match(/filename="?([^";\r\n]+)"?/);
+      a.download  = match ? match[1] : selectedFile.name.replace(/\.pdf$/i, '_excel.xlsx');
+
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      setStatus('Excel generado y descargado correctamente.', 'success');
+
+    } catch (err) {
+      setStatus('Error: ' + err.message, 'error');
+    } finally {
+      convertBtn.disabled = false;
+    }
+  });
+</script>
+
+</body>
+</html>
