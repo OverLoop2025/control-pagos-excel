@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r web/requirements.txt
+
+      - name: Run converter regression suite
+        run: |
+          python scripts/test_conversion.py --pdf "Control de Pagos-28-01-2026 00_23_36.pdf"
+
+      - name: Start web app
+        run: |
+          nohup python -m uvicorn web.main:app --host 127.0.0.1 --port 8000 > uvicorn.log 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8000/health > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat uvicorn.log
+          exit 1
+
+      - name: Smoke test web app
+        run: |
+          python scripts/check_deployment.py \
+            --url http://127.0.0.1:8000 \
+            --convert \
+            --pdf "Control de Pagos-28-01-2026 00_23_36.pdf"

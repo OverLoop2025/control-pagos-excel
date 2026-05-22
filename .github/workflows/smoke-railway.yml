@@ -1,0 +1,38 @@
+name: Smoke Deploy
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DEPLOY_BASE_URL: ${{ vars.DEPLOY_BASE_URL }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Skip when DEPLOY_BASE_URL is not configured
+        run: |
+          if [ -z "${DEPLOY_BASE_URL:-}" ]; then
+            echo "DEPLOY_BASE_URL no esta configurada en GitHub Variables. Se omite el smoke check."
+            exit 0
+          fi
+
+      - name: Run public smoke check
+        if: env.DEPLOY_BASE_URL != ''
+        run: |
+          # 10 retries x 20s = 200s (~3 min): suficiente para despertar Render del sleep
+          python scripts/check_deployment.py \
+            --url "${DEPLOY_BASE_URL}" \
+            --retries 10 \
+            --sleep-seconds 20

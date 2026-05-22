@@ -26,3 +26,6 @@ build/
 *.log
 Thumbs.db
 .DS_Store
+
+# Herramientas locales no versionadas
+.tools/

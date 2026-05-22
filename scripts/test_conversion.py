@@ -22,6 +22,12 @@ import sys
 import tempfile
 import shutil
 
+# Ensure UTF-8 output on Windows consoles (cp1252 can't encode arrows/accents)
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 # Añadir raíz al path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -171,8 +177,8 @@ def test_http(url: str, pdf_path: str):
     print("\n[1] Healthcheck")
     try:
         r = urllib.request.urlopen(f"{base}/health", timeout=15)
-        data = r.read().decode()
-        check("GET /health → 200", r.status == 200, f"status={r.status}")
+        data = r.read().decode("utf-8", errors="replace")
+        check("GET /health -> 200", r.status == 200, f"status={r.status}")
         check("Responde JSON con status=ok", '"ok"' in data, f"body={data[:80]}")
     except Exception as e:
         check("GET /health accesible", False, str(e))
@@ -182,8 +188,8 @@ def test_http(url: str, pdf_path: str):
     print("\n[2] Interfaz web")
     try:
         r = urllib.request.urlopen(f"{base}/", timeout=15)
-        html = r.read().decode()
-        check("GET / → 200", r.status == 200)
+        html = r.read().decode("utf-8", errors="replace")
+        check("GET / -> 200", r.status == 200)
         check("Contiene interfaz HTML", "<title>" in html and "PDF" in html)
     except Exception as e:
         check("GET / accesible", False, str(e))

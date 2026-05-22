@@ -1,0 +1,19 @@
+.git
+.gitignore
+.venv
+.tmp_webcheck
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+.mypy_cache
+.ruff_cache
+build
+dist
+memory
+tmp_uvicorn.out.log
+tmp_uvicorn.err.log
+Control de Pagos-28-01-2026 00_23_36.pdf
+Control de Pagos-28-01-2026 00_23_36_excel.xlsx
+Control de Pagos-28-01-2026 00_23_36.xlsx

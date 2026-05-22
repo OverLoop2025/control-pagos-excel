@@ -26,6 +26,7 @@ import shutil
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -49,9 +50,29 @@ logging.basicConfig(
 log = logging.getLogger("cpagos")
 
 # ── Aplicación ───────────────────────────────────────────────────────────────
-app = FastAPI(title="Control de Pagos → Excel", docs_url=None, redoc_url=None)
-
 _STATIC_DIR = Path(__file__).parent / "static"
+_INDEX_HTML = _STATIC_DIR / "index.html"
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    log.info(
+        "Startup | port=%s | max_upload_mb=%s | max_concurrent=%s | static_index=%s",
+        os.getenv("PORT", "8000"),
+        MAX_UPLOAD_BYTES // (1024 * 1024),
+        MAX_CONCURRENT,
+        _INDEX_HTML.exists(),
+    )
+    yield
+    log.info("Shutdown")
+
+
+app = FastAPI(
+    title="Control de Pagos → Excel",
+    docs_url=None,
+    redoc_url=None,
+    lifespan=lifespan,
+)
 app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 
 # Pool de hilos para la conversión (operación CPU/IO intensiva)
@@ -75,13 +96,29 @@ async def add_process_time_header(request: Request, call_next):
 
 @app.get("/health")
 async def health() -> JSONResponse:
-    """Healthcheck para Railway / Docker. Devuelve 200 si el servicio está listo."""
-    return JSONResponse({"status": "ok", "service": "control-pagos-excel"})
+    """Healthcheck para Railway / Docker. Devuelve 200 solo si la app esta lista."""
+    static_ok = _INDEX_HTML.exists()
+    payload = {
+        "status": "ok" if static_ok else "degraded",
+        "service": "control-pagos-excel",
+        "checks": {"static_index": static_ok},
+        "limits": {
+            "max_upload_mb": MAX_UPLOAD_BYTES // (1024 * 1024),
+            "max_concurrent": MAX_CONCURRENT,
+        },
+    }
+    return JSONResponse(payload, status_code=200 if static_ok else 503)
+
+
+@app.get("/healthz")
+async def healthz() -> JSONResponse:
+    """Alias comun para probes externas."""
+    return await health()
 
 
 @app.get("/", response_class=HTMLResponse)
 async def index() -> HTMLResponse:
-    html = (_STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    html = _INDEX_HTML.read_text(encoding="utf-8")
     return HTMLResponse(content=html)
 
 

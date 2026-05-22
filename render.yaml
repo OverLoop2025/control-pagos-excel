@@ -1,0 +1,23 @@
+# render.yaml — Blueprint de Render.com
+#
+# Pasos para desplegar (una sola vez):
+#   1. Ve a https://dashboard.render.com
+#   2. New → Blueprint → conecta este repositorio de GitHub
+#   3. Render lee este archivo y crea el servicio automáticamente
+#   4. Cada `git push` desencadena un nuevo deploy
+#
+# Documentación: https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: control-pagos-excel
+    env: docker
+    plan: free
+    healthCheckPath: /health
+    dockerfilePath: ./Dockerfile
+    # Render inyecta PORT automáticamente; start-web.sh ya lo usa.
+    envVars:
+      - key: MAX_UPLOAD_MB
+        value: "20"
+      - key: MAX_CONCURRENT
+        value: "1"
